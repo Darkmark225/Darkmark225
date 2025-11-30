@@ -6,7 +6,25 @@ import { toast } from 'sonner';
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const RACES = ['Saiyan', 'Namekian', 'Human', 'Android', 'Majin', 'Frost Demon'];
+const RACES = [
+  'Ashborn', 'Ashborn-Gravecallers', 'Beastkin', 'Beastkin-Gravecallers', 'Beastkin-Hollowbloods',
+  'Celestials', 'Celestials-Gravecallers', 'Celestials-Hollowbloods', 'Chronids', 'Contractborn',
+  'Demi-Gods-Gravecallers', 'Demi-Gods-Hollowbloods', 'Dracari Hybrids', 'Draconians',
+  'Draconians-Gravecallers', 'Draconians-Hollowbloods', 'Draconic Elf', 'Dragonkin', 'Dreamwalkers',
+  'Dwarves', 'Dwarves-Gravecallers', 'Dwarves-Hollowbloods', 'Elves', 'Elves-Gravecallers',
+  'Elves-Hollowbloods', 'Fairies', 'Gravecaller-Threadbound', 'Gravecallers', 'Gravecallers-Chronids',
+  'Gravecallers-Dreamwalkers', 'Gravecallers-Mythkin', 'Gravecallers-Sigilborn', 'Gravecallers-Threadbound',
+  'Hollowblood-Sigilborn', 'Hollowblood-Wraithkin', 'Hollowbloods', 'Hollowbloods-Ashborn',
+  'Hollowbloods-Chronids', 'Hollowbloods-Dreamwalkers', 'Hollowbloods-Gravecallers', 'Hollowbloods-Mythkin',
+  'Hollowbloods-Sigilborn', 'Hollowbloods-Threadbound', 'Humans', 'Humans-Gravecallers',
+  'Humans-Hollowbloods', 'Mythkin', 'Pixes', 'Riftborn', 'Sigilborn', 'Succubi - Dreambound',
+  'Threadbound', 'Umbrans', 'Umbrans-Gravecallers', 'Umbrans-Hollowbloods', 'Undead', 'Unknown',
+  'Voidspawn', 'Wraithkin', 'Wraithkin-Gravecaller', 'Wraithkin-Gravecallers', 'Wraithkin-Hollowbloods',
+  'Wightborn Harbinger', 'Ghoulkin Ravener', 'Lichborne Hollowmind', 'Vampire Bloodborn', 'Gravecaller',
+  'Oblivionbound', 'Fiendling', 'Veilborn', 'Dreadshade', 'Seraphim', 'Lucidbound', 'Glimmerfae',
+  'Hollow Seraph', 'Umbral Trickspawn', 'Echo Elf', 'Dracari', 'Spirit-Kin Revenant', 'Feydragon',
+  'Ashborn Incarnate'
+].sort();
 const CLASSES = ['Warrior', 'Defender', 'Speedster', 'Mystic', 'Hybrid'];
 const MAX_STAT_POINTS = 250;
 
