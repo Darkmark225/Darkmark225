@@ -8,6 +8,7 @@ import BattleArena from '@/components/BattleArena';
 import MissionBoard from '@/components/MissionBoard';
 import Shop from '@/components/Shop';
 import Tournament from '@/components/Tournament';
+import ZoneExplorer from '@/components/ZoneExplorer';
 import { Toaster } from '@/components/ui/sonner';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
