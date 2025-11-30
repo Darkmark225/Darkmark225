@@ -242,6 +242,14 @@ async def start_battle(battle_req: BattleRequest):
     
     result = "win" if char_power > opp_power else "loss"
     
+    # Initialize missing fields for older characters
+    if 'wins' not in character:
+        character['wins'] = 0
+    if 'losses' not in character:
+        character['losses'] = 0
+    if 'rank_points' not in character:
+        character['rank_points'] = 0
+    
     # Calculate rewards
     if result == "win":
         gold_earned = random.randint(100, 300)
