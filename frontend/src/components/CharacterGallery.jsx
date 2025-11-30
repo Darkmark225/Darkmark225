@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const CharacterGallery = ({ characters, loading, onCharacterDeleted }) => {
+const CharacterGallery = ({ characters, loading, onCharacterDeleted, onCharacterSelect }) => {
   const handleDelete = async (characterId, characterName) => {
     if (!window.confirm(`Are you sure you want to delete ${characterName}?`)) {
       return;
