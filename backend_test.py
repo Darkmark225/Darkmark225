@@ -11,6 +11,7 @@ class UniverseWarriorsAPITester:
         self.tests_run = 0
         self.tests_passed = 0
         self.created_character_ids = []
+        self.test_character_id = None
 
     def run_test(self, name, method, endpoint, expected_status, data=None, timeout=120):
         """Run a single API test with configurable timeout"""
