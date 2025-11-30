@@ -1,52 +1,85 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
 import axios from "axios";
+import CharacterCreator from "@/components/CharacterCreator";
+import CharacterGallery from "@/components/CharacterGallery";
+import { Toaster } from "@/components/ui/sonner";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const Home = () => {
-  const helloWorldApi = async () => {
+function App() {
+  const [characters, setCharacters] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [activeView, setActiveView] = useState('creator');
+
+  const fetchCharacters = async () => {
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      setLoading(true);
+      const response = await axios.get(`${API}/characters`);
+      setCharacters(response.data);
+    } catch (error) {
+      console.error("Error fetching characters:", error);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    helloWorldApi();
+    fetchCharacters();
   }, []);
 
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+  const handleCharacterCreated = () => {
+    fetchCharacters();
+    setActiveView('gallery');
+  };
 
-function App() {
+  const handleCharacterDeleted = () => {
+    fetchCharacters();
+  };
+
   return (
     <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <Toaster position="top-right" />
+      
+      {/* Hero Header */}
+      <header className="hero-header">
+        <div className="hero-content">
+          <h1 className="hero-title" data-testid="app-title">Universe Warriors</h1>
+          <p className="hero-subtitle">Create Your Ultimate Fighter</p>
+        </div>
+      </header>
+
+      {/* Navigation */}
+      <nav className="navigation">
+        <button
+          data-testid="creator-tab-btn"
+          className={`nav-btn ${activeView === 'creator' ? 'active' : ''}`}
+          onClick={() => setActiveView('creator')}
+        >
+          Create Warrior
+        </button>
+        <button
+          data-testid="gallery-tab-btn"
+          className={`nav-btn ${activeView === 'gallery' ? 'active' : ''}`}
+          onClick={() => setActiveView('gallery')}
+        >
+          My Warriors ({characters.length})
+        </button>
+      </nav>
+
+      {/* Main Content */}
+      <main className="main-content">
+        {activeView === 'creator' ? (
+          <CharacterCreator onCharacterCreated={handleCharacterCreated} />
+        ) : (
+          <CharacterGallery
+            characters={characters}
+            loading={loading}
+            onCharacterDeleted={handleCharacterDeleted}
+          />
+        )}
+      </main>
     </div>
   );
 }
