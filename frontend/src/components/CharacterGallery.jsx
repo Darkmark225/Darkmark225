@@ -91,13 +91,24 @@ const CharacterGallery = ({ characters, loading, onCharacterDeleted, onCharacter
                 </div>
               </div>
 
-              <button
-                data-testid={`delete-character-btn-${character.id}`}
-                className="delete-button"
-                onClick={() => handleDelete(character.id, character.name)}
-              >
-                Delete Warrior
-              </button>
+              <div className="character-actions">
+                {onCharacterSelect && (
+                  <button
+                    data-testid={`select-character-btn-${character.id}`}
+                    className="select-button"
+                    onClick={() => onCharacterSelect(character)}
+                  >
+                    Select Warrior
+                  </button>
+                )}
+                <button
+                  data-testid={`delete-character-btn-${character.id}`}
+                  className="delete-button"
+                  onClick={() => handleDelete(character.id, character.name)}
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           </div>
         ))}
