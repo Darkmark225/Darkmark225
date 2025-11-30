@@ -6,7 +6,7 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
+from typing import List, Optional, Dict
 import uuid
 from datetime import datetime, timezone
 import base64
@@ -16,22 +16,16 @@ from emergentintegrations.llm.openai.image_generation import OpenAIImageGenerati
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-# Initialize OpenAI Image Generation
 api_key = os.environ.get('EMERGENT_LLM_KEY', '')
 image_gen = OpenAIImageGeneration(api_key=api_key)
 
-# Enemy templates for visual generation
 ENEMY_TYPES = [
     {"name": "Shadow Warrior", "description": "dark shadowy warrior, menacing pose, purple and black energy aura"},
     {"name": "Forest Guardian", "description": "nature elemental warrior, green armor, forest guardian with wooden armor"},
@@ -45,7 +39,16 @@ ENEMY_TYPES = [
     {"name": "Chaos Champion", "description": "chaotic warrior with multi-colored energy, swirling reality-bending powers"},
 ]
 
-# Define Models
+ZONES = [
+    {"name": "Shadow Realm", "enemies": [0, 5], "encounter_rate": 0.7, "min_level": 1},
+    {"name": "Forest of Trials", "enemies": [1], "encounter_rate": 0.6, "min_level": 1},
+    {"name": "Volcanic Plains", "enemies": [2], "encounter_rate": 0.8, "min_level": 3},
+    {"name": "Frozen Wasteland", "enemies": [3], "encounter_rate": 0.7, "min_level": 5},
+    {"name": "Thunder Peaks", "enemies": [4], "encounter_rate": 0.6, "min_level": 7},
+    {"name": "Crystal Caverns", "enemies": [6], "encounter_rate": 0.5, "min_level": 10},
+    {"name": "Void Dimension", "enemies": [5, 9], "encounter_rate": 0.9, "min_level": 15},
+]
+
 class Skill(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
@@ -72,6 +75,11 @@ class EnemyCharacter(BaseModel):
     power_level: int
     hp: int
     max_hp: int
+    ki: int = 50
+    max_ki: int = 50
+    attack: int = 50
+    defense: int = 30
+    speed: int = 40
     description: str
     image_base64: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -131,12 +139,51 @@ class Mission(BaseModel):
     description: str
     completed: bool = False
 
+class TurnAction(BaseModel):
+    action_type: str  # attack, special, defend, item
+    target_id: Optional[str] = None
+    skill_id: Optional[str] = None
+    item_id: Optional[str] = None
+
+class CombatLog(BaseModel):
+    turn: int
+    actor: str
+    action: str
+    target: str
+    damage: int = 0
+    message: str
+
+class BattleState(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    character_id: str
+    character_hp: int
+    character_ki: int
+    enemies: List[Dict]
+    current_turn: int = 0
+    turn_order: List[str] = []
+    combat_log: List[Dict] = []
+    battle_status: str = "active"  # active, won, lost
+    battle_type: str = "encounter"
+    zone_name: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class EncounterRequest(BaseModel):
+    character_id: str
+    zone_name: str
+
+class TurnActionRequest(BaseModel):
+    battle_id: str
+    action: TurnAction
+
 class BattleResult(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     character_id: str
     opponent_name: str
     opponent_image_base64: Optional[str] = None
     result: str
+    total_turns: int
     damage_dealt: int
     damage_taken: int
     gold_earned: int
@@ -153,7 +200,7 @@ class BattleRequest(BaseModel):
 
 @api_router.get("/")
 async def root():
-    return {"message": "Universe Warriors API"}
+    return {"message": "Universe Warriors API - Turn-Based Combat"}
 
 # Character Endpoints
 @api_router.post("/characters", response_model=Character)
@@ -248,18 +295,20 @@ async def generate_enemy(power_level: int, enemy_template: dict = None):
     if not enemy_template:
         enemy_template = random.choice(ENEMY_TYPES)
     
-    # Check if enemy already exists in cache
     cached_enemy = await db.enemies.find_one({"name": enemy_template["name"]}, {"_id": 0})
     
     if cached_enemy:
-        cached_enemy['power_level'] = power_level
-        cached_enemy['hp'] = power_level * 2
-        cached_enemy['max_hp'] = power_level * 2
-        if isinstance(cached_enemy.get('created_at'), str):
-            cached_enemy['created_at'] = datetime.fromisoformat(cached_enemy['created_at'])
-        return EnemyCharacter(**cached_enemy)
+        enemy_data = cached_enemy.copy()
+        enemy_data['power_level'] = power_level
+        enemy_data['hp'] = power_level * 3
+        enemy_data['max_hp'] = power_level * 3
+        enemy_data['attack'] = power_level // 2
+        enemy_data['defense'] = power_level // 3
+        enemy_data['speed'] = power_level // 2
+        if isinstance(enemy_data.get('created_at'), str):
+            enemy_data['created_at'] = datetime.fromisoformat(enemy_data['created_at'])
+        return EnemyCharacter(**enemy_data)
     
-    # Generate new enemy with AI image
     try:
         prompt = f"Anime style enemy character, {enemy_template['description']}, menacing battle pose, detailed manga art style, dark atmospheric lighting"
         
@@ -277,13 +326,15 @@ async def generate_enemy(power_level: int, enemy_template: dict = None):
             name=enemy_template["name"],
             enemy_type=enemy_template["name"],
             power_level=power_level,
-            hp=power_level * 2,
-            max_hp=power_level * 2,
+            hp=power_level * 3,
+            max_hp=power_level * 3,
+            attack=power_level // 2,
+            defense=power_level // 3,
+            speed=power_level // 2,
             description=enemy_template["description"],
             image_base64=image_base64
         )
         
-        # Cache enemy
         doc = enemy.model_dump()
         doc['created_at'] = doc['created_at'].isoformat()
         await db.enemies.insert_one(doc)
@@ -291,24 +342,284 @@ async def generate_enemy(power_level: int, enemy_template: dict = None):
         return enemy
     except Exception as e:
         logging.error(f"Error generating enemy: {str(e)}")
-        # Return enemy without image on error
         return EnemyCharacter(
             name=enemy_template["name"],
             enemy_type=enemy_template["name"],
             power_level=power_level,
-            hp=power_level * 2,
-            max_hp=power_level * 2,
+            hp=power_level * 3,
+            max_hp=power_level * 3,
+            attack=power_level // 2,
+            defense=power_level // 3,
+            speed=power_level // 2,
             description=enemy_template["description"]
         )
 
-# Battle System
+# Zones
+@api_router.get("/zones")
+async def get_zones():
+    return ZONES
+
+# Turn-Based Battle - Start Encounter
+@api_router.post("/encounter/start")
+async def start_encounter(request: EncounterRequest):
+    character = await db.characters.find_one({"id": request.character_id}, {"_id": 0})
+    if not character:
+        raise HTTPException(status_code=404, detail="Character not found")
+    
+    # Initialize fields
+    if 'hp' not in character or character['hp'] <= 0:
+        character['hp'] = character.get('max_hp', 1000)
+    if 'ki' not in character:
+        character['ki'] = character.get('max_ki', 100)
+    
+    # Find zone
+    zone = next((z for z in ZONES if z['name'] == request.zone_name), None)
+    if not zone:
+        raise HTTPException(status_code=404, detail="Zone not found")
+    
+    # Generate enemies
+    num_enemies = random.randint(1, 2)
+    enemies = []
+    
+    for _ in range(num_enemies):
+        enemy_idx = random.choice(zone['enemies'])
+        enemy_template = ENEMY_TYPES[enemy_idx]
+        base_power = character['power_level']
+        enemy_power = base_power + random.randint(-50, 50)
+        
+        enemy = await generate_enemy(enemy_power, enemy_template)
+        enemies.append(enemy.model_dump())
+    
+    # Determine turn order based on speed
+    turn_order = []
+    turn_order.append({"id": character['id'], "speed": character['speed'], "type": "player"})
+    
+    for enemy in enemies:
+        turn_order.append({"id": enemy['id'], "speed": enemy['speed'], "type": "enemy"})
+    
+    turn_order.sort(key=lambda x: x['speed'], reverse=True)
+    turn_order_ids = [t['id'] for t in turn_order]
+    
+    # Create battle state
+    battle_state = BattleState(
+        character_id=request.character_id,
+        character_hp=character['hp'],
+        character_ki=character['ki'],
+        enemies=[{**e, 'created_at': e['created_at'].isoformat() if isinstance(e['created_at'], datetime) else e['created_at']} for e in enemies],
+        turn_order=turn_order_ids,
+        zone_name=request.zone_name,
+        battle_type="encounter"
+    )
+    
+    doc = battle_state.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.battles.insert_one(doc)
+    
+    return battle_state
+
+# Turn-Based Battle - Execute Turn
+@api_router.post("/encounter/turn")
+async def execute_turn(request: TurnActionRequest):
+    battle = await db.battles.find_one({"id": request.battle_id}, {"_id": 0})
+    if not battle:
+        raise HTTPException(status_code=404, detail="Battle not found")
+    
+    if battle['battle_status'] != 'active':
+        raise HTTPException(status_code=400, detail="Battle is not active")
+    
+    character = await db.characters.find_one({"id": battle['character_id']}, {"_id": 0})
+    
+    # Process player action
+    action = request.action
+    current_turn_id = battle['turn_order'][battle['current_turn'] % len(battle['turn_order'])]
+    
+    logs = []
+    
+    if current_turn_id == character['id']:
+        # Player turn
+        if action.action_type == "attack":
+            target = next((e for e in battle['enemies'] if e['id'] == action.target_id), None)
+            if target and target['hp'] > 0:
+                damage = max(1, character['strength'] * 2 - target['defense'])
+                target['hp'] = max(0, target['hp'] - damage)
+                
+                logs.append({
+                    "turn": battle['current_turn'],
+                    "actor": character['name'],
+                    "action": "Attack",
+                    "target": target['name'],
+                    "damage": damage,
+                    "message": f"{character['name']} attacks {target['name']} for {damage} damage!"
+                })
+                
+                if target['hp'] <= 0:
+                    logs.append({
+                        "turn": battle['current_turn'],
+                        "actor": "System",
+                        "action": "Defeated",
+                        "target": target['name'],
+                        "damage": 0,
+                        "message": f"{target['name']} has been defeated!"
+                    })
+        
+        elif action.action_type == "special":
+            if battle['character_ki'] >= 20:
+                target = next((e for e in battle['enemies'] if e['id'] == action.target_id), None)
+                if target and target['hp'] > 0:
+                    damage = max(1, character['ki_power'] * 3 - target['defense'])
+                    target['hp'] = max(0, target['hp'] - damage)
+                    battle['character_ki'] -= 20
+                    
+                    logs.append({
+                        "turn": battle['current_turn'],
+                        "actor": character['name'],
+                        "action": "Special Attack",
+                        "target": target['name'],
+                        "damage": damage,
+                        "message": f"{character['name']} uses Special Attack on {target['name']} for {damage} damage!"
+                    })
+        
+        elif action.action_type == "defend":
+            battle['character_ki'] = min(character['max_ki'], battle['character_ki'] + 10)
+            logs.append({
+                "turn": battle['current_turn'],
+                "actor": character['name'],
+                "action": "Defend",
+                "target": character['name'],
+                "damage": 0,
+                "message": f"{character['name']} takes a defensive stance and recovers 10 Ki!"
+            })
+    
+    # Enemy turns
+    for enemy in battle['enemies']:
+        if enemy['hp'] > 0:
+            # Simple AI: 70% attack, 30% special if has ki
+            if random.random() < 0.7 or enemy['ki'] < 15:
+                damage = max(1, enemy['attack'] - character['defense'])
+                battle['character_hp'] = max(0, battle['character_hp'] - damage)
+                
+                logs.append({
+                    "turn": battle['current_turn'],
+                    "actor": enemy['name'],
+                    "action": "Attack",
+                    "target": character['name'],
+                    "damage": damage,
+                    "message": f"{enemy['name']} attacks {character['name']} for {damage} damage!"
+                })
+            else:
+                damage = max(1, enemy['attack'] * 2 - character['defense'])
+                battle['character_hp'] = max(0, battle['character_hp'] - damage)
+                enemy['ki'] -= 15
+                
+                logs.append({
+                    "turn": battle['current_turn'],
+                    "actor": enemy['name'],
+                    "action": "Special Attack",
+                    "target": character['name'],
+                    "damage": damage,
+                    "message": f"{enemy['name']} uses Special Attack for {damage} damage!"
+                })
+    
+    battle['combat_log'].extend(logs)
+    battle['current_turn'] += 1
+    
+    # Check win/loss conditions
+    all_enemies_defeated = all(e['hp'] <= 0 for e in battle['enemies'])
+    player_defeated = battle['character_hp'] <= 0
+    
+    if all_enemies_defeated:
+        battle['battle_status'] = 'won'
+        # Award rewards
+        gold_earned = sum(e['power_level'] for e in battle['enemies']) * 2
+        exp_earned = sum(e['power_level'] for e in battle['enemies'])
+        
+        character['gold'] = character.get('gold', 1000) + gold_earned
+        character['experience'] = character.get('experience', 0) + exp_earned
+        character['wins'] = character.get('wins', 0) + 1
+        
+        # Level up check
+        exp_needed = character['level'] * 100
+        if character['experience'] >= exp_needed:
+            character['level'] += 1
+            character['experience'] = 0
+            character['power_level'] += 50
+            character['max_hp'] += 100
+            character['max_ki'] += 10
+        
+        # Update character
+        char_update = character.copy()
+        if isinstance(char_update['created_at'], str):
+            char_update['created_at'] = char_update['created_at']
+        else:
+            char_update['created_at'] = char_update['created_at'].isoformat()
+        
+        await db.characters.update_one(
+            {"id": character['id']},
+            {"$set": char_update}
+        )
+        
+        logs.append({
+            "turn": battle['current_turn'],
+            "actor": "System",
+            "action": "Victory",
+            "target": "",
+            "damage": 0,
+            "message": f"Victory! Earned {gold_earned} gold and {exp_earned} EXP!"
+        })
+    
+    elif player_defeated:
+        battle['battle_status'] = 'lost'
+        character['losses'] = character.get('losses', 0) + 1
+        
+        char_update = character.copy()
+        if isinstance(char_update['created_at'], str):
+            char_update['created_at'] = char_update['created_at']
+        else:
+            char_update['created_at'] = char_update['created_at'].isoformat()
+        
+        await db.characters.update_one(
+            {"id": character['id']},
+            {"$set": char_update}
+        )
+        
+        logs.append({
+            "turn": battle['current_turn'],
+            "actor": "System",
+            "action": "Defeat",
+            "target": "",
+            "damage": 0,
+            "message": "You have been defeated..."
+        })
+    
+    # Update battle
+    if isinstance(battle['created_at'], str):
+        battle['created_at'] = battle['created_at']
+    else:
+        battle['created_at'] = battle['created_at'].isoformat()
+    
+    await db.battles.update_one(
+        {"id": request.battle_id},
+        {"$set": battle}
+    )
+    
+    return battle
+
+# Get Battle State
+@api_router.get("/encounter/{battle_id}")
+async def get_battle_state(battle_id: str):
+    battle = await db.battles.find_one({"id": battle_id}, {"_id": 0})
+    if not battle:
+        raise HTTPException(status_code=404, detail="Battle not found")
+    return battle
+
+# Classic Battle System (keeping for compatibility)
 @api_router.post("/battle", response_model=BattleResult)
 async def start_battle(battle_req: BattleRequest):
     character = await db.characters.find_one({"id": battle_req.character_id}, {"_id": 0})
     if not character:
         raise HTTPException(status_code=404, detail="Character not found")
     
-    # Initialize missing fields for older characters
     if 'wins' not in character:
         character['wins'] = 0
     if 'losses' not in character:
@@ -326,10 +637,8 @@ async def start_battle(battle_req: BattleRequest):
     if 'max_ki' not in character:
         character['max_ki'] = 100
     
-    # Get or create opponent
     opponent_image = None
     if battle_req.mission_id:
-        # Mission battle - get enemy from mission
         mission = await db.missions.find_one({"id": battle_req.mission_id}, {"_id": 0})
         if mission:
             opponent_name = mission['enemy_name']
@@ -338,7 +647,6 @@ async def start_battle(battle_req: BattleRequest):
         else:
             raise HTTPException(status_code=404, detail="Mission not found")
     elif battle_req.opponent_type == "ai":
-        # Generate random AI enemy
         enemy = await generate_enemy(character['power_level'] + random.randint(-100, 100))
         opponent_name = enemy.name
         opponent_power = enemy.power_level
@@ -351,7 +659,6 @@ async def start_battle(battle_req: BattleRequest):
         opponent_power = opponent['power_level']
         opponent_image = opponent.get('image_base64')
     
-    # Battle simulation
     char_power = character['power_level'] + random.randint(0, 100)
     opp_power = opponent_power + random.randint(0, 100)
     
@@ -360,7 +667,6 @@ async def start_battle(battle_req: BattleRequest):
     
     result = "win" if char_power > opp_power else "loss"
     
-    # Calculate rewards
     if result == "win":
         gold_earned = random.randint(100, 300)
         exp_earned = random.randint(50, 150)
@@ -372,11 +678,9 @@ async def start_battle(battle_req: BattleRequest):
         character['losses'] += 1
         character['rank_points'] = max(0, character['rank_points'] - 5)
     
-    # Update character
     character['gold'] += gold_earned
     character['experience'] += exp_earned
     
-    # Level up check
     exp_needed = character['level'] * 100
     if character['experience'] >= exp_needed:
         character['level'] += 1
@@ -388,7 +692,6 @@ async def start_battle(battle_req: BattleRequest):
     character['hp'] = character['max_hp']
     character['ki'] = character['max_ki']
     
-    # Save updated character
     if isinstance(character['created_at'], str):
         character['created_at'] = datetime.fromisoformat(character['created_at'])
     
@@ -400,12 +703,12 @@ async def start_battle(battle_req: BattleRequest):
         {"$set": char_update}
     )
     
-    # Create battle result
     battle_result = BattleResult(
         character_id=battle_req.character_id,
         opponent_name=opponent_name,
         opponent_image_base64=opponent_image,
         result=result,
+        total_turns=random.randint(3, 8),
         damage_dealt=damage_dealt,
         damage_taken=damage_taken,
         gold_earned=gold_earned,
@@ -413,7 +716,6 @@ async def start_battle(battle_req: BattleRequest):
         battle_type=battle_req.battle_type
     )
     
-    # Save battle history
     doc = battle_result.model_dump()
     doc['timestamp'] = doc['timestamp'].isoformat()
     await db.battle_history.insert_one(doc)
@@ -425,7 +727,6 @@ async def start_battle(battle_req: BattleRequest):
 async def get_missions():
     count = await db.missions.count_documents({})
     if count == 0:
-        # Generate missions with enemies
         mission_templates = [
             {"name": "Training Day", "type": "training", "difficulty": "easy", "power": 300, "gold": 100, "exp": 50, "desc": "Basic training against a rookie warrior", "enemy_idx": 0},
             {"name": "Forest Invaders", "type": "story", "difficulty": "medium", "power": 500, "gold": 200, "exp": 100, "desc": "Defend the forest from invaders", "enemy_idx": 1},
@@ -537,7 +838,6 @@ async def get_battle_history(character_id: str):
     
     return battles
 
-# Include the router in the main app
 app.include_router(api_router)
 
 app.add_middleware(
