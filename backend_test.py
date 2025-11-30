@@ -419,8 +419,8 @@ class UniverseWarriorsAPITester:
                 print(f"Warning: Failed to delete character {character_id}: {e}")
 
 def main():
-    print("🚀 Starting Universe Warriors API Tests")
-    print("=" * 50)
+    print("🚀 Starting Universe Warriors Open World Game API Tests")
+    print("=" * 60)
     
     tester = UniverseWarriorsAPITester()
     
@@ -430,6 +430,7 @@ def main():
         
         # Test 2: Create character with AI image
         success, character_id = tester.test_create_character()
+        tester.test_character_id = character_id
         
         # Test 3: Get all characters
         tester.test_get_characters()
@@ -441,7 +442,43 @@ def main():
         # Test 5: Test stat limits
         tester.test_stat_limits()
         
-        # Test 6: Delete character (will be done in cleanup)
+        # === GAME SYSTEM TESTS ===
+        print("\n🎮 Testing Game Systems...")
+        
+        # Test 6: Battle System
+        if character_id:
+            tester.test_battle_system(character_id)
+        
+        # Test 7: Missions System
+        tester.test_missions_system()
+        
+        # Test 8: Shop System
+        tester.test_shop_system()
+        
+        # Test 9: Equipment Purchase (only if character has enough gold)
+        if character_id:
+            # Get character to check gold first
+            success, char_data = tester.run_test(
+                "Get Character Gold for Purchase Test",
+                "GET", 
+                f"characters/{character_id}",
+                200
+            )
+            if success and char_data.get('gold', 0) >= 200:  # Minimum equipment price
+                tester.test_equipment_purchase(character_id)
+            else:
+                print("⚠️ Skipping equipment purchase test - insufficient gold")
+        
+        # Test 10: Leaderboard System
+        tester.test_leaderboard_system()
+        
+        # Test 11: Tournament Battle
+        if character_id:
+            tester.test_tournament_battle(character_id)
+        
+        # Test 12: Battle History
+        if character_id:
+            tester.test_battle_history(character_id)
         
     except KeyboardInterrupt:
         print("\n⚠️ Tests interrupted by user")
@@ -452,7 +489,7 @@ def main():
         tester.cleanup_test_characters()
         
         # Print results
-        print("\n" + "=" * 50)
+        print("\n" + "=" * 60)
         print(f"📊 Test Results: {tester.tests_passed}/{tester.tests_run} passed")
         
         if tester.tests_passed == tester.tests_run:
