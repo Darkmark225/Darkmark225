@@ -198,6 +198,18 @@ class BattleRequest(BaseModel):
     mission_id: Optional[str] = None
     battle_type: str = "arena"
 
+# Create database indexes on startup
+@app.on_event("startup")
+async def create_indexes():
+    try:
+        # Index for leaderboard sorting
+        await db.characters.create_index([("rank_points", -1)])
+        # Compound index for battle history
+        await db.battle_history.create_index([("character_id", 1), ("timestamp", -1)])
+        logging.info("Database indexes created successfully")
+    except Exception as e:
+        logging.error(f"Error creating indexes: {str(e)}")
+
 @api_router.get("/")
 async def root():
     return {"message": "Universe Warriors API - Turn-Based Combat"}
