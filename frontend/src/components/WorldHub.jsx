@@ -1,4 +1,4 @@
-import { Award, Swords, ScrollText, ShoppingCart, Trophy, User, Users } from 'lucide-react';
+import { Award, Swords, ScrollText, ShoppingCart, Trophy, User, Users, Map } from 'lucide-react';
 
 const WorldHub = ({ character, onNavigate, characters }) => {
   if (!character) {
