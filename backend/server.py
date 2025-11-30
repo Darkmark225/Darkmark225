@@ -249,6 +249,10 @@ async def start_battle(battle_req: BattleRequest):
         character['losses'] = 0
     if 'rank_points' not in character:
         character['rank_points'] = 0
+    if 'gold' not in character:
+        character['gold'] = 1000
+    if 'experience' not in character:
+        character['experience'] = 0
     
     # Calculate rewards
     if result == "win":
