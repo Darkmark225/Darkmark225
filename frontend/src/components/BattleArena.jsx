@@ -17,10 +17,10 @@ const BattleArena = ({ character, onBattleComplete, onBack }) => {
       setBattleAnimation(true);
       setBattleResult(null);
 
-      toast.info('Battle starting...');
+      toast.info('Searching for opponent...');
 
-      // Simulate battle animation delay
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Simulate battle animation delay (enemy generation takes time)
+      await new Promise(resolve => setTimeout(resolve, 3000));
 
       const response = await axios.post(`${API}/battle`, {
         character_id: character.id,
@@ -32,9 +32,9 @@ const BattleArena = ({ character, onBattleComplete, onBack }) => {
       setBattleAnimation(false);
 
       if (response.data.result === 'win') {
-        toast.success(`Victory! Earned ${response.data.gold_earned} gold and ${response.data.exp_earned} EXP`);
+        toast.success(`Victory! Defeated ${response.data.opponent_name}! Earned ${response.data.gold_earned} gold and ${response.data.exp_earned} EXP`);
       } else {
-        toast.error(`Defeated! Earned ${response.data.gold_earned} gold and ${response.data.exp_earned} EXP`);
+        toast.error(`Defeated by ${response.data.opponent_name}! Earned ${response.data.gold_earned} gold and ${response.data.exp_earned} EXP`);
       }
 
       if (onBattleComplete) {
