@@ -31,23 +31,50 @@ api_router = APIRouter(prefix="/api")
 api_key = os.environ.get('EMERGENT_LLM_KEY', '')
 image_gen = OpenAIImageGeneration(api_key=api_key)
 
+# Enemy templates for visual generation
+ENEMY_TYPES = [
+    {"name": "Shadow Warrior", "description": "dark shadowy warrior, menacing pose, purple and black energy aura"},
+    {"name": "Forest Guardian", "description": "nature elemental warrior, green armor, forest guardian with wooden armor"},
+    {"name": "Fire Demon", "description": "demonic warrior with fire powers, red and orange flames, burning aura"},
+    {"name": "Ice Knight", "description": "frozen warrior in ice armor, blue and white frost aura, crystalline armor"},
+    {"name": "Thunder Beast", "description": "beast warrior with lightning powers, electric yellow aura, crackling energy"},
+    {"name": "Void Assassin", "description": "dark assassin from the void, black and purple, mysterious shadowy figure"},
+    {"name": "Crystal Golem", "description": "massive crystal warrior, gemstone body, glowing with magical energy"},
+    {"name": "Plasma Soldier", "description": "futuristic soldier with plasma weapons, neon cyan and magenta energy"},
+    {"name": "Ancient Dragon", "description": "powerful dragon warrior hybrid, scales and wings, golden aura"},
+    {"name": "Chaos Champion", "description": "chaotic warrior with multi-colored energy, swirling reality-bending powers"},
+]
+
 # Define Models
 class Skill(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     damage: int
     ki_cost: int
-    skill_type: str  # basic, special, ultimate
+    skill_type: str
     description: str
 
 class Equipment(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    equipment_type: str  # weapon, armor, accessory
+    equipment_type: str
     power_boost: int
     defense_boost: int
     price: int
     description: str
+
+class EnemyCharacter(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    enemy_type: str
+    power_level: int
+    hp: int
+    max_hp: int
+    description: str
+    image_base64: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class Character(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -93,9 +120,12 @@ class CharacterCreate(BaseModel):
 class Mission(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    mission_type: str  # story, side, training
-    difficulty: str  # easy, medium, hard, extreme
+    mission_type: str
+    difficulty: str
     enemy_power_level: int
+    enemy_name: str
+    enemy_type: str
+    enemy_image_base64: Optional[str] = None
     reward_gold: int
     reward_exp: int
     description: str
@@ -105,19 +135,21 @@ class BattleResult(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     character_id: str
     opponent_name: str
-    result: str  # win, loss
+    opponent_image_base64: Optional[str] = None
+    result: str
     damage_dealt: int
     damage_taken: int
     gold_earned: int
     exp_earned: int
-    battle_type: str  # mission, arena, tournament
+    battle_type: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class BattleRequest(BaseModel):
     character_id: str
-    opponent_type: str  # ai, player
+    opponent_type: str
     opponent_id: Optional[str] = None
-    battle_type: str = "arena"  # arena, mission, tournament
+    mission_id: Optional[str] = None
+    battle_type: str = "arena"
 
 @api_router.get("/")
 async def root():
@@ -127,7 +159,6 @@ async def root():
 @api_router.post("/characters", response_model=Character)
 async def create_character(input: CharacterCreate):
     try:
-        # Calculate power level
         power_level = int(
             input.strength * 2 + 
             input.speed * 2 + 
@@ -136,7 +167,6 @@ async def create_character(input: CharacterCreate):
             input.agility * 1.5
         )
         
-        # Generate AI image
         prompt = f"Anime style warrior character, {input.race} race, {input.character_class} class, powerful and dynamic pose, energy aura, detailed manga art style, vibrant colors"
         
         images = await image_gen.generate_images(
@@ -149,7 +179,6 @@ async def create_character(input: CharacterCreate):
         if images and len(images) > 0:
             image_base64 = base64.b64encode(images[0]).decode('utf-8')
         
-        # Create character object
         character_dict = input.model_dump()
         character_dict['power_level'] = int(power_level)
         character_dict['image_base64'] = image_base64
@@ -159,7 +188,6 @@ async def create_character(input: CharacterCreate):
         character_dict['max_ki'] = 100 + (input.ki_power * 2)
         character_obj = Character(**character_dict)
         
-        # Save to database
         doc = character_obj.model_dump()
         doc['created_at'] = doc['created_at'].isoformat()
         
@@ -215,32 +243,70 @@ async def update_character(character_id: str, character: Character):
     
     return character
 
+# Generate Enemy
+async def generate_enemy(power_level: int, enemy_template: dict = None):
+    if not enemy_template:
+        enemy_template = random.choice(ENEMY_TYPES)
+    
+    # Check if enemy already exists in cache
+    cached_enemy = await db.enemies.find_one({"name": enemy_template["name"]}, {"_id": 0})
+    
+    if cached_enemy:
+        cached_enemy['power_level'] = power_level
+        cached_enemy['hp'] = power_level * 2
+        cached_enemy['max_hp'] = power_level * 2
+        if isinstance(cached_enemy.get('created_at'), str):
+            cached_enemy['created_at'] = datetime.fromisoformat(cached_enemy['created_at'])
+        return EnemyCharacter(**cached_enemy)
+    
+    # Generate new enemy with AI image
+    try:
+        prompt = f"Anime style enemy character, {enemy_template['description']}, menacing battle pose, detailed manga art style, dark atmospheric lighting"
+        
+        images = await image_gen.generate_images(
+            prompt=prompt,
+            model="gpt-image-1",
+            number_of_images=1
+        )
+        
+        image_base64 = None
+        if images and len(images) > 0:
+            image_base64 = base64.b64encode(images[0]).decode('utf-8')
+        
+        enemy = EnemyCharacter(
+            name=enemy_template["name"],
+            enemy_type=enemy_template["name"],
+            power_level=power_level,
+            hp=power_level * 2,
+            max_hp=power_level * 2,
+            description=enemy_template["description"],
+            image_base64=image_base64
+        )
+        
+        # Cache enemy
+        doc = enemy.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        await db.enemies.insert_one(doc)
+        
+        return enemy
+    except Exception as e:
+        logging.error(f"Error generating enemy: {str(e)}")
+        # Return enemy without image on error
+        return EnemyCharacter(
+            name=enemy_template["name"],
+            enemy_type=enemy_template["name"],
+            power_level=power_level,
+            hp=power_level * 2,
+            max_hp=power_level * 2,
+            description=enemy_template["description"]
+        )
+
 # Battle System
 @api_router.post("/battle", response_model=BattleResult)
 async def start_battle(battle_req: BattleRequest):
     character = await db.characters.find_one({"id": battle_req.character_id}, {"_id": 0})
     if not character:
         raise HTTPException(status_code=404, detail="Character not found")
-    
-    # Get or create opponent
-    if battle_req.opponent_type == "ai":
-        opponent_name = f"AI Warrior {random.randint(1, 999)}"
-        opponent_power = character['power_level'] + random.randint(-200, 200)
-    else:
-        opponent = await db.characters.find_one({"id": battle_req.opponent_id}, {"_id": 0})
-        if not opponent:
-            raise HTTPException(status_code=404, detail="Opponent not found")
-        opponent_name = opponent['name']
-        opponent_power = opponent['power_level']
-    
-    # Battle simulation
-    char_power = character['power_level'] + random.randint(0, 100)
-    opp_power = opponent_power + random.randint(0, 100)
-    
-    damage_dealt = char_power + random.randint(50, 200)
-    damage_taken = opp_power + random.randint(50, 200)
-    
-    result = "win" if char_power > opp_power else "loss"
     
     # Initialize missing fields for older characters
     if 'wins' not in character:
@@ -259,6 +325,40 @@ async def start_battle(battle_req: BattleRequest):
         character['max_hp'] = 1000
     if 'max_ki' not in character:
         character['max_ki'] = 100
+    
+    # Get or create opponent
+    opponent_image = None
+    if battle_req.mission_id:
+        # Mission battle - get enemy from mission
+        mission = await db.missions.find_one({"id": battle_req.mission_id}, {"_id": 0})
+        if mission:
+            opponent_name = mission['enemy_name']
+            opponent_power = mission['enemy_power_level']
+            opponent_image = mission.get('enemy_image_base64')
+        else:
+            raise HTTPException(status_code=404, detail="Mission not found")
+    elif battle_req.opponent_type == "ai":
+        # Generate random AI enemy
+        enemy = await generate_enemy(character['power_level'] + random.randint(-100, 100))
+        opponent_name = enemy.name
+        opponent_power = enemy.power_level
+        opponent_image = enemy.image_base64
+    else:
+        opponent = await db.characters.find_one({"id": battle_req.opponent_id}, {"_id": 0})
+        if not opponent:
+            raise HTTPException(status_code=404, detail="Opponent not found")
+        opponent_name = opponent['name']
+        opponent_power = opponent['power_level']
+        opponent_image = opponent.get('image_base64')
+    
+    # Battle simulation
+    char_power = character['power_level'] + random.randint(0, 100)
+    opp_power = opponent_power + random.randint(0, 100)
+    
+    damage_dealt = char_power + random.randint(50, 200)
+    damage_taken = opp_power + random.randint(50, 200)
+    
+    result = "win" if char_power > opp_power else "loss"
     
     # Calculate rewards
     if result == "win":
@@ -304,6 +404,7 @@ async def start_battle(battle_req: BattleRequest):
     battle_result = BattleResult(
         character_id=battle_req.character_id,
         opponent_name=opponent_name,
+        opponent_image_base64=opponent_image,
         result=result,
         damage_dealt=damage_dealt,
         damage_taken=damage_taken,
@@ -322,18 +423,34 @@ async def start_battle(battle_req: BattleRequest):
 # Missions
 @api_router.get("/missions", response_model=List[Mission])
 async def get_missions():
-    # Generate missions if none exist
     count = await db.missions.count_documents({})
     if count == 0:
-        missions = [
-            Mission(name="Training Day", mission_type="training", difficulty="easy", enemy_power_level=300, reward_gold=100, reward_exp=50, description="Basic training against a rookie warrior"),
-            Mission(name="Forest Invaders", mission_type="story", difficulty="medium", enemy_power_level=500, reward_gold=200, reward_exp=100, description="Defend the forest from invaders"),
-            Mission(name="Tournament Qualifier", mission_type="side", difficulty="medium", enemy_power_level=600, reward_gold=300, reward_exp=150, description="Qualify for the grand tournament"),
-            Mission(name="Shadow Boss", mission_type="story", difficulty="hard", enemy_power_level=1000, reward_gold=500, reward_exp=300, description="Defeat the mysterious shadow warrior"),
-            Mission(name="Ultimate Challenge", mission_type="training", difficulty="extreme", enemy_power_level=2000, reward_gold=1000, reward_exp=500, description="Face the ultimate warrior"),
+        # Generate missions with enemies
+        mission_templates = [
+            {"name": "Training Day", "type": "training", "difficulty": "easy", "power": 300, "gold": 100, "exp": 50, "desc": "Basic training against a rookie warrior", "enemy_idx": 0},
+            {"name": "Forest Invaders", "type": "story", "difficulty": "medium", "power": 500, "gold": 200, "exp": 100, "desc": "Defend the forest from invaders", "enemy_idx": 1},
+            {"name": "Tournament Qualifier", "type": "side", "difficulty": "medium", "power": 600, "gold": 300, "exp": 150, "desc": "Qualify for the grand tournament", "enemy_idx": 2},
+            {"name": "Shadow Boss", "type": "story", "difficulty": "hard", "power": 1000, "gold": 500, "exp": 300, "desc": "Defeat the mysterious shadow warrior", "enemy_idx": 0},
+            {"name": "Ultimate Challenge", "type": "training", "difficulty": "extreme", "power": 2000, "gold": 1000, "exp": 500, "desc": "Face the ultimate warrior", "enemy_idx": 9},
         ]
         
-        for mission in missions:
+        for template in mission_templates:
+            enemy_template = ENEMY_TYPES[template["enemy_idx"]]
+            enemy = await generate_enemy(template["power"], enemy_template)
+            
+            mission = Mission(
+                name=template["name"],
+                mission_type=template["type"],
+                difficulty=template["difficulty"],
+                enemy_power_level=template["power"],
+                enemy_name=enemy.name,
+                enemy_type=enemy.enemy_type,
+                enemy_image_base64=enemy.image_base64,
+                reward_gold=template["gold"],
+                reward_exp=template["exp"],
+                description=template["desc"]
+            )
+            
             doc = mission.model_dump()
             await db.missions.insert_one(doc)
     
@@ -374,7 +491,6 @@ async def buy_equipment(character_id: str, equipment_id: str):
     if character['gold'] < equipment['price']:
         raise HTTPException(status_code=400, detail="Not enough gold")
     
-    # Deduct gold and equip item
     character['gold'] -= equipment['price']
     
     if equipment['equipment_type'] == 'weapon':
@@ -386,7 +502,6 @@ async def buy_equipment(character_id: str, equipment_id: str):
     
     character['power_level'] += equipment['power_boost']
     
-    # Save
     if isinstance(character['created_at'], str):
         character['created_at'] = datetime.fromisoformat(character['created_at'])
     
@@ -433,7 +548,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
