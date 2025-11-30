@@ -113,6 +113,14 @@ function App() {
             onBack={() => setCurrentView('hub')}
           />
         );
+      case 'explore':
+        return (
+          <ZoneExplorer
+            character={selectedCharacter}
+            onExploreComplete={handleCharacterUpdate}
+            onBack={() => setCurrentView('hub')}
+          />
+        );
       default:
         return (
           <WorldHub
