@@ -95,7 +95,7 @@ const CharacterCreator = ({ onCharacterCreated }) => {
       
       // Reset form
       setName('');
-      setRace('Saiyan');
+      setRace('Ashborn');
       setCharacterClass('Warrior');
       setStats({
         strength: 30,
