@@ -246,7 +246,8 @@ async def create_character(input: CharacterCreate):
 
 @api_router.get("/characters", response_model=List[Character])
 async def get_characters():
-    characters = await db.characters.find({}, {"_id": 0}).to_list(1000)
+    # Optimized with pagination limit
+    characters = await db.characters.find({}, {"_id": 0}).limit(100).to_list(100)
     
     for char in characters:
         if isinstance(char['created_at'], str):
