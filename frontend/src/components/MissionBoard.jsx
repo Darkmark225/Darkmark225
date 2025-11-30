@@ -107,6 +107,21 @@ const MissionBoard = ({ character, onMissionComplete, onBack }) => {
                 className="mission-card"
                 data-testid={`mission-card-${mission.id}`}
               >
+                {/* Enemy Visual */}
+                <div className="mission-enemy-visual">
+                  {mission.enemy_image_base64 ? (
+                    <img
+                      src={`data:image/png;base64,${mission.enemy_image_base64}`}
+                      alt={mission.enemy_name}
+                      className="enemy-image"
+                    />
+                  ) : (
+                    <div className="enemy-placeholder">
+                      <Target size={48} />
+                    </div>
+                  )}
+                </div>
+
                 <div className="mission-type">
                   {getMissionTypeIcon(mission.mission_type)}
                   <span>{mission.mission_type}</span>
@@ -123,7 +138,11 @@ const MissionBoard = ({ character, onMissionComplete, onBack }) => {
                 </div>
 
                 <div className="mission-enemy">
-                  Enemy Power: {mission.enemy_power_level}
+                  <strong>Enemy:</strong> {mission.enemy_name}
+                </div>
+
+                <div className="mission-enemy">
+                  Power: {mission.enemy_power_level}
                 </div>
 
                 <div className="mission-rewards">
@@ -145,7 +164,7 @@ const MissionBoard = ({ character, onMissionComplete, onBack }) => {
                 >
                   {character.power_level < mission.enemy_power_level * 0.5
                     ? 'Too Difficult'
-                    : battling
+                    : battling && selectedMission?.id === mission.id
                     ? 'In Progress...'
                     : 'Start Mission'}
                 </button>
