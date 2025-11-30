@@ -100,12 +100,20 @@ const BattleArena = ({ character, onBattleComplete, onBack }) => {
 
         <div className="fighter fighter-right">
           <div className="fighter-card opponent">
-            <div className="opponent-silhouette">
-              <Swords size={64} />
-            </div>
+            {battleResult && battleResult.opponent_image_base64 ? (
+              <img
+                src={`data:image/png;base64,${battleResult.opponent_image_base64}`}
+                alt={battleResult.opponent_name}
+                className={battleAnimation ? 'battle-shake' : ''}
+              />
+            ) : (
+              <div className="opponent-silhouette">
+                <Swords size={64} />
+              </div>
+            )}
             <div className="fighter-info">
-              <h3>??? Opponent</h3>
-              <p>Random AI Warrior</p>
+              <h3>{battleResult ? battleResult.opponent_name : '??? Opponent'}</h3>
+              <p>{battleResult ? 'Enemy Warrior' : 'Searching...'}</p>
             </div>
           </div>
         </div>
