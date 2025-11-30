@@ -197,6 +197,217 @@ class UniverseWarriorsAPITester:
         
         return False
 
+    def test_battle_system(self, character_id):
+        """Test battle system with AI opponent"""
+        if not character_id:
+            print("❌ No character ID provided for battle test")
+            return False
+            
+        battle_data = {
+            "character_id": character_id,
+            "opponent_type": "ai",
+            "battle_type": "arena"
+        }
+        
+        success, response = self.run_test(
+            "Battle System - Arena Battle",
+            "POST",
+            "battle",
+            200,
+            data=battle_data,
+            timeout=30
+        )
+        
+        if success and response:
+            # Verify battle result structure
+            required_fields = ['character_id', 'opponent_name', 'result', 'damage_dealt', 'damage_taken', 'gold_earned', 'exp_earned']
+            for field in required_fields:
+                if field not in response:
+                    print(f"❌ Missing field in battle result: {field}")
+                    return False
+            
+            print(f"✅ Battle completed: {response['result']} vs {response['opponent_name']}")
+            print(f"   Damage dealt: {response['damage_dealt']}, taken: {response['damage_taken']}")
+            print(f"   Rewards: {response['gold_earned']} gold, {response['exp_earned']} EXP")
+            return True
+        
+        return False
+
+    def test_missions_system(self):
+        """Test missions system"""
+        success, response = self.run_test(
+            "Missions System - Get Missions",
+            "GET",
+            "missions",
+            200
+        )
+        
+        if success and isinstance(response, list):
+            print(f"✅ Retrieved {len(response)} missions")
+            
+            # Verify mission structure
+            if len(response) > 0:
+                mission = response[0]
+                required_fields = ['id', 'name', 'mission_type', 'difficulty', 'enemy_power_level', 'reward_gold', 'reward_exp']
+                for field in required_fields:
+                    if field not in mission:
+                        print(f"❌ Missing field in mission: {field}")
+                        return False
+                
+                print(f"   Sample mission: {mission['name']} ({mission['difficulty']}) - {mission['reward_gold']} gold")
+            
+            return True
+        
+        return False
+
+    def test_shop_system(self):
+        """Test shop equipment system"""
+        success, response = self.run_test(
+            "Shop System - Get Equipment",
+            "GET",
+            "shop/equipment",
+            200
+        )
+        
+        if success and isinstance(response, list):
+            print(f"✅ Retrieved {len(response)} equipment items")
+            
+            # Verify equipment structure
+            if len(response) > 0:
+                equipment = response[0]
+                required_fields = ['id', 'name', 'equipment_type', 'power_boost', 'defense_boost', 'price']
+                for field in required_fields:
+                    if field not in equipment:
+                        print(f"❌ Missing field in equipment: {field}")
+                        return False
+                
+                print(f"   Sample equipment: {equipment['name']} ({equipment['equipment_type']}) - {equipment['price']} gold")
+            
+            return True
+        
+        return False
+
+    def test_equipment_purchase(self, character_id):
+        """Test equipment purchase system"""
+        if not character_id:
+            print("❌ No character ID provided for purchase test")
+            return False
+        
+        # First get equipment list
+        success, equipment_list = self.run_test(
+            "Get Equipment for Purchase Test",
+            "GET",
+            "shop/equipment",
+            200
+        )
+        
+        if not success or not equipment_list:
+            print("❌ Could not retrieve equipment for purchase test")
+            return False
+        
+        # Find cheapest equipment
+        cheapest_item = min(equipment_list, key=lambda x: x['price'])
+        
+        success, response = self.run_test(
+            f"Purchase Equipment - {cheapest_item['name']}",
+            "POST",
+            f"shop/buy/{character_id}/{cheapest_item['id']}",
+            200
+        )
+        
+        if success and response:
+            print(f"✅ Equipment purchased successfully")
+            print(f"   Remaining gold: {response.get('remaining_gold', 'N/A')}")
+            return True
+        
+        return False
+
+    def test_leaderboard_system(self):
+        """Test leaderboard system"""
+        success, response = self.run_test(
+            "Leaderboard System",
+            "GET",
+            "leaderboard",
+            200
+        )
+        
+        if success and isinstance(response, list):
+            print(f"✅ Retrieved leaderboard with {len(response)} players")
+            
+            # Verify leaderboard structure
+            if len(response) > 0:
+                player = response[0]
+                required_fields = ['id', 'name', 'rank_points', 'power_level']
+                for field in required_fields:
+                    if field not in player:
+                        print(f"❌ Missing field in leaderboard entry: {field}")
+                        return False
+                
+                print(f"   Top player: {player['name']} with {player['rank_points']} rank points")
+            
+            return True
+        
+        return False
+
+    def test_battle_history(self, character_id):
+        """Test battle history system"""
+        if not character_id:
+            print("❌ No character ID provided for battle history test")
+            return False
+            
+        success, response = self.run_test(
+            f"Battle History - Character {character_id}",
+            "GET",
+            f"battle-history/{character_id}",
+            200
+        )
+        
+        if success and isinstance(response, list):
+            print(f"✅ Retrieved battle history with {len(response)} battles")
+            
+            # Verify battle history structure if battles exist
+            if len(response) > 0:
+                battle = response[0]
+                required_fields = ['character_id', 'opponent_name', 'result', 'battle_type', 'timestamp']
+                for field in required_fields:
+                    if field not in battle:
+                        print(f"❌ Missing field in battle history: {field}")
+                        return False
+                
+                print(f"   Latest battle: {battle['result']} vs {battle['opponent_name']}")
+            
+            return True
+        
+        return False
+
+    def test_tournament_battle(self, character_id):
+        """Test tournament battle system"""
+        if not character_id:
+            print("❌ No character ID provided for tournament test")
+            return False
+            
+        battle_data = {
+            "character_id": character_id,
+            "opponent_type": "ai",
+            "battle_type": "tournament"
+        }
+        
+        success, response = self.run_test(
+            "Tournament System - Ranked Battle",
+            "POST",
+            "battle",
+            200,
+            data=battle_data,
+            timeout=30
+        )
+        
+        if success and response:
+            print(f"✅ Tournament battle completed: {response['result']}")
+            print(f"   Battle type: {response['battle_type']}")
+            return True
+        
+        return False
+
     def cleanup_test_characters(self):
         """Clean up test characters"""
         print(f"\n🧹 Cleaning up {len(self.created_character_ids)} test characters...")
