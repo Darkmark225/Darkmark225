@@ -30,20 +30,22 @@ const MissionBoard = ({ character, onMissionComplete, onBack }) => {
   const startMission = async (mission) => {
     try {
       setBattling(true);
-      toast.info('Mission starting...');
+      setSelectedMission(mission);
+      toast.info(`Mission starting: ${mission.name}`);
 
       await new Promise(resolve => setTimeout(resolve, 2000));
 
       const response = await axios.post(`${API}/battle`, {
         character_id: character.id,
         opponent_type: 'ai',
+        mission_id: mission.id,
         battle_type: 'mission'
       });
 
       if (response.data.result === 'win') {
-        toast.success(`Mission Complete! Earned ${response.data.gold_earned} gold`);
+        toast.success(`Mission Complete! Defeated ${response.data.opponent_name}! Earned ${response.data.gold_earned} gold and ${response.data.exp_earned} EXP`);
       } else {
-        toast.error('Mission Failed! Try again with better equipment.');
+        toast.error(`Mission Failed! Defeated by ${response.data.opponent_name}. Try again with better equipment.`);
       }
 
       if (onMissionComplete) {
