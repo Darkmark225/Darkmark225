@@ -30,7 +30,7 @@ const MAX_STAT_POINTS = 250;
 
 const CharacterCreator = ({ onCharacterCreated }) => {
   const [name, setName] = useState('');
-  const [race, setRace] = useState('Saiyan');
+  const [race, setRace] = useState('Ashborn');
   const [characterClass, setCharacterClass] = useState('Warrior');
   const [stats, setStats] = useState({
     strength: 30,
