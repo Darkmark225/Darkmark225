@@ -154,6 +154,20 @@ const WorldHub = ({ character, onNavigate, characters }) => {
             <span>Rank Points: {character.rank_points}</span>
           </div>
         </div>
+
+        {/* Zone Explorer - Turn-Based Encounters */}
+        <div
+          className="hub-card explore-card"
+          data-testid="explore-card"
+          onClick={() => onNavigate('explore')}
+        >
+          <div className="card-icon explore">
+            <Map size={48} />
+          </div>
+          <h3>Zone Explorer</h3>
+          <p>Explore dangerous zones with turn-based encounters and battles</p>
+          <div className="card-badge">Turn-Based Combat</div>
+        </div>
       </div>
     </div>
   );
